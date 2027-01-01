@@ -5,7 +5,12 @@ name: Image
 on:
   schedule:
     - cron: "4-59/10 * * * *" # 10 phút xem repo gốc một lần, có code mới thì build. GitHub có thể chạy trễ hoặc bỏ bớt lượt
-  workflow_dispatch:
+  workflow_dispatch: # bấm tay, hoặc repo gốc gọi sang ngay khi có commit
+    inputs:
+      build_lai:
+        description: Build lại cả khi image của bản này đã có
+        type: boolean
+        default: true
 
 permissions:
   contents: write # commit giữ lịch chạy
@@ -54,10 +59,12 @@ jobs:
 
       - name: Xem code bot có gì mới không
         id: source
+        env:
+          AGAIN: ${{ inputs.build_lai }}
         run: |
           sha=$(git log -1 --format=%H -- bhl-go bhl-node go.mod go.sum ':(exclude)bhl-node/desktop' ':(exclude)*.md')
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && docker buildx imagetools inspect "$IMAGE:$sha" > /dev/null 2>&1; then
+          if [ "$AGAIN" != true ] && docker buildx imagetools inspect "$IMAGE:$sha" > /dev/null 2>&1; then
             echo "Image mới nhất đã có"
           else
             echo build=1 >> "$GITHUB_OUTPUT"
