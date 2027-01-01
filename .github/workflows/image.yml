@@ -16,9 +16,6 @@ concurrency: image
 env:
   SOURCE: namphamdev/jx-web-mod
   IMAGE: ghcr.io/namphamdev/bhl-go
-  # Image đẩy từ repo công khai thì cũng công khai, và GitHub không cho đổi lại thành riêng tư.
-  # "false": chỉ build thử khi bấm tay, không đẩy gì
-  PUSH: "false"
   DOCKER_BUILD_SUMMARY: "false"
   DOCKER_BUILD_RECORD_UPLOAD: "false"
 
@@ -34,8 +31,6 @@ jobs:
         run: |
           if [ -z "$TOKEN" ]; then
             echo "::notice::Chưa có secret SOURCE_TOKEN nên chưa build"
-          elif [ "$PUSH" != true ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            echo "::notice::Chưa bật PUSH nên chỉ build khi bấm tay"
           else
             echo ok=1 >> "$GITHUB_OUTPUT"
           fi
@@ -116,7 +111,7 @@ jobs:
           context: .
           file: bhl-go/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: ${{ env.PUSH == 'true' }}
+          push: true
           provenance: false
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

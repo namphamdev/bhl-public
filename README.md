@@ -1,6 +1,6 @@
 # bhl-public
 
-Build image cho bot, không chứa code bot. 15 phút một lần, GitHub Actions xem repo gốc có code mới thì build image rồi đẩy lên `ghcr.io/namphamdev/bhl-go` (`latest` và mã commit). Muốn build ngay: tab **Actions > Image > Run workflow**.
+Build image cho bot. Repo này chỉ chứa workflow, còn image thì công khai. 15 phút một lần, GitHub Actions xem repo gốc có code mới thì build image rồi đẩy lên `ghcr.io/namphamdev/bhl-go` (`latest` và mã commit). Muốn build ngay: tab **Actions > Image > Run workflow**.
 
 ## Cần đặt một lần
 
