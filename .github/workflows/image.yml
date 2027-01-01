@@ -4,11 +4,12 @@ name: Image
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *" # 15 phút xem repo gốc một lần, có code mới thì build
+    - cron: "4-59/10 * * * *" # 10 phút xem repo gốc một lần, có code mới thì build. GitHub có thể chạy trễ hoặc bỏ bớt lượt
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # commit giữ lịch chạy
+  issues: write # báo khi hỏng
   packages: write
 
 concurrency: image
@@ -24,19 +25,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Xem có chạy được không
-        id: ready
+      - name: Giữ lịch chạy không bị GitHub tắt
+        if: github.event_name == 'schedule'
         env:
-          TOKEN: ${{ secrets.SOURCE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$TOKEN" ]; then
-            echo "::notice::Chưa có secret SOURCE_TOKEN nên chưa build"
-          else
-            echo ok=1 >> "$GITHUB_OUTPUT"
+          # repo công khai 60 ngày không có commit nào thì GitHub tắt lịch: quá 30 ngày thì tự commit một dòng
+          last=$(gh api "repos/$GITHUB_REPOSITORY/commits?per_page=1" --jq '.[0].commit.committer.date')
+          if [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt $(( 30 * 86400 )) ]; then
+            old=$(gh api "repos/$GITHUB_REPOSITORY/contents/con-chay.txt" --jq .sha 2> /dev/null) || old=
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/con-chay.txt" -f message="Giữ lịch chạy" \
+              -f content="$(date -u +%F | base64)" ${old:+-f sha="$old"} > /dev/null
           fi
 
-      - if: steps.ready.outputs.ok
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: ${{ env.SOURCE }}
           ref: main
@@ -44,8 +46,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - if: steps.ready.outputs.ok
-        uses: docker/login-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -53,7 +54,6 @@ jobs:
 
       - name: Xem code bot có gì mới không
         id: source
-        if: steps.ready.outputs.ok
         run: |
           sha=$(git log -1 --format=%H -- bhl-go bhl-node go.mod go.sum ':(exclude)bhl-node/desktop' ':(exclude)*.md')
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -119,3 +119,39 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ steps.source.outputs.sha }}
             ${{ env.IMAGE }}:latest
+
+      # Gọi thẳng webhook của app trong Dokploy. Không in lỗi của curl: log công khai, sẽ lộ địa chỉ máy chủ
+      - name: Báo Dokploy deploy bản mới
+        if: steps.source.outputs.build
+        env:
+          HOOK: ${{ secrets.DOKPLOY_WEBHOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::notice::Chưa có secret DOKPLOY_WEBHOOK nên không tự deploy"; exit 0; fi
+          for i in $(seq 10); do
+            code=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$HOOK") || true
+            if [ "$code" = 200 ]; then echo "Dokploy đã nhận"; exit 0; fi
+            echo "Lần $i: Dokploy trả về $code"
+            sleep 30
+          done
+          exit 1
+
+      - name: Xong thì đóng báo lỗi cũ
+        if: steps.source.outputs.build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list -R "$GITHUB_REPOSITORY" --label loi-build --state open --json number --jq '.[].number'); do
+            gh issue close -R "$GITHUB_REPOSITORY" "$n" -c "Lần chạy $GITHUB_RUN_ID đã build và deploy được."
+          done
+
+      - name: Hỏng thì mở issue để GitHub báo cho chủ repo
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create loi-build -R "$GITHUB_REPOSITORY" --force > /dev/null
+          if [ "$(gh issue list -R "$GITHUB_REPOSITORY" --label loi-build --state open --json number --jq length)" = 0 ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --label loi-build --assignee "$GITHUB_REPOSITORY_OWNER" \
+              --title "Build hoặc deploy image bị lỗi" \
+              --body "Xem $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Lỗi ngay bước lấy code thì thường là SOURCE_TOKEN hết hạn."
+          fi

@@ -1,9 +1,12 @@
 # bhl-public
 
-Build image cho bot. Repo này chỉ chứa workflow, còn image thì công khai. 15 phút một lần, GitHub Actions xem repo gốc có code mới thì build image rồi đẩy lên `ghcr.io/namphamdev/bhl-go` (`latest` và mã commit). Muốn build ngay: tab **Actions > Image > Run workflow**.
+Build image cho bot. Repo này chỉ chứa workflow, còn image thì công khai. 10 phút một lần, GitHub Actions xem repo gốc có code mới thì build image rồi đẩy lên `ghcr.io/namphamdev/bhl-go` (`latest` và mã commit). Muốn build ngay: tab **Actions > Image > Run workflow**.
 
 ## Cần đặt một lần
 
-Secret `SOURCE_TOKEN` để đọc repo gốc: tạo fine-grained token trên GitHub, chỉ chọn repo gốc, chỉ quyền **Contents: Read-only**, rồi dán vào **Settings > Secrets and variables > Actions > New repository secret** của repo này. Token hết hạn thì tạo lại.
+Ở **Settings > Secrets and variables > Actions** của repo này:
 
-Repo công khai không có commit nào trong 60 ngày thì GitHub tự tắt lịch chạy. Vào tab Actions bật lại là được.
+- `SOURCE_TOKEN`: token để đọc repo gốc. Tạo fine-grained token trên GitHub, chỉ chọn repo gốc, chỉ quyền **Contents: Read-only**. Token hết hạn thì build dừng, tạo lại rồi thay vào đây.
+- `DOKPLOY_WEBHOOK`: build xong thì gọi địa chỉ này để Dokploy tự deploy. Trong Dokploy bật **Autodeploy** ở Settings > Source, rồi vào tab Deployments, menu ⋯, chọn **Copy webhook URL**. Chưa đặt thì phải bấm Deploy tay.
+
+Build hay deploy hỏng thì workflow tự mở issue gắn nhãn `loi-build`, lần sau chạy được thì tự đóng. Lịch chạy không bị tắt sau 60 ngày vì cứ quá 30 ngày không có commit thì workflow tự commit một dòng.
